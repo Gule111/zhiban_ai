@@ -1,0 +1,85 @@
+# 智办 AI - 中间件 Docker Compose 配置
+# 在 VMware 虚拟机上运行此文件
+# 启动命令: docker-compose -f docker-compose-ai.yml up -d
+
+version: '3.8'
+
+services:
+  # MySQL 数据库
+  mysql:
+    image: mysql:8.0
+    container_name: zhibanai-mysql
+    restart: always
+    ports:
+      - "3306:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=Aomeisjh0228!
+      - MYSQL_DATABASE=zhibanai
+      - TZ=Asia/Shanghai
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:z
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+
+  # Redis Stack (包含 RedisSearch + RedisJSON)
+  redis-stack:
+    image: redis/redis-stack:latest
+    container_name: zhibanai-redis-stack
+    restart: always
+    ports:
+      - "6379:6379"     # Redis 端口
+      - "8001:8001"     # RedisInsight 管理界面
+    environment:
+      - REDIS_ARGS=--appendonly yes
+      - TZ=Asia/Shanghai
+    volumes:
+      - redis_stack_data:/data
+
+  # RabbitMQ 消息队列
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    container_name: zhibanai-rabbitmq
+    restart: always
+    ports:
+      - "5672:5672"    # AMQP 端口
+      - "15672:15672"  # 管理界面
+    environment:
+      - RABBITMQ_DEFAULT_USER=admin
+      - RABBITMQ_DEFAULT_PASS=admin
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
+  # Fetcher MCP - 网页抓取服务
+  fetcher-mcp:
+    image: ghcr.io/jae-jae/fetcher-mcp:latest
+    container_name: zhibanai-fetcher
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      - NODE_ENV=production
+    volumes:
+      - /tmp:/tmp
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Nginx 反向代理
+  nginx:
+    image: nginx:1.24
+    container_name: zhibanai-nginx
+    restart: always
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:z
+      - ./html:/usr/share/nginx/html:z
+
+volumes:
+  mysql_data:
+  redis_stack_data:
+  rabbitmq_data:
+
+
